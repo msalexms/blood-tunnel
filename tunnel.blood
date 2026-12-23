@@ -17,7 +17,10 @@ pub struct Forward {
 /// - `8080:db.lan:5432`: another machine the server can reach
 /// - `0.0.0.0:8080:db.lan:5432`: also open to other machines on this network
 ///
-/// Without an address it listens on 127.0.0.1 only. IPv6 addresses go in brackets.
+/// - `*:8080:db.lan:5432`: the same, on every address of this computer
+///
+/// Without an address it listens on 127.0.0.1 only. IPv6 addresses go in brackets. The rest of
+/// what `ssh -L` takes, an empty address (every one) and Unix sockets, is refused.
 pub fn parse(text: str) -> Option<Forward> {
     let .Some(parts) = split(text.trim()) else { return .None }
     let n: u64 = parts.len()
@@ -28,7 +31,7 @@ pub fn parse(text: str) -> Option<Forward> {
     let host: str = if n >= 3u64 { parts[n - 2u64].clone() } else { "localhost" }
     let .Some(local_port) = port_of(parts[if n == 4u64 { 1u64 } else { 0u64 }]) else { return .None }
     let .Some(port) = port_of(parts[n - 1u64]) else { return .None }
-    if !is_host(bind) || !is_host(host) {
+    if (bind != "*" && !is_host(bind)) || !is_host(host) {
         return .None
     }
     .Some(Forward { bind, local_port, host, port })

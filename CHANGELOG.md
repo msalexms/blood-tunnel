@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- `*:8080:host:80` listens on every address, as in ssh(1).
+
 ## 0.2.0
 
 - `Forward.connections` counts the connections open through a tunnel on Windows. The dependency

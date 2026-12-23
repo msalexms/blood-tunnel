@@ -76,3 +76,13 @@ test "Windows answers" {
         assert (f.connections() ?? 99u64) == 0u64
     }
 }
+
+test "the bind address of ssh(1)" {
+    let .Some(all) = parse("*:8080:db.lan:5432") else { assert false; return }
+    assert all.spec() == "*:8080:db.lan:5432"
+    let .Some(six) = parse("[::1]:8080:[2001:db8::1]:80") else { assert false; return }
+    assert six.spec() == "[::1]:8080:[2001:db8::1]:80"
+    for bad in [":8080:h:80", "8080:*:80", "8080:/run/x.sock", "/tmp/x:h:80"] {
+        assert parse(bad).is_none()
+    }
+}
