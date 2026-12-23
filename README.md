@@ -4,7 +4,7 @@ SSH port forwarding for [Blood](https://github.com/anomalyco/blood): read what a
 (`8080:db.lan:5432`) and get the arguments that open it with OpenSSH.
 
 ```
-Dep { name: "tunnel", source: .Git { url: "https://github.com/OWNER/blood-tunnel", tag: "v0.1.0" } }
+Dep { name: "tunnel", source: .Git { url: "https://github.com/OWNER/blood-tunnel", tag: "v0.2.0" }, allow_ffi: true }
 ```
 
 ```
@@ -25,6 +25,8 @@ if tunnel.parse("8080:db.lan:5432") is .Some(forward) {
 - Listens on 127.0.0.1 unless you give an address.
 - Local forwarding only (`-L`); no `-R` or `-D`.
 - Hosts and destinations that `ssh` could read as options are refused.
-- Pure functions: it does not start `ssh`.
+- `Forward.connections` says how many connections go through right now (Windows; `ssh` doesn't
+  tell). It needs `tunnel.WinTcpSys`; the rest are pure functions.
+- It does not start `ssh`.
 
 `blood test` runs the tests. MIT license.

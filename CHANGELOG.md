@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- `Forward.connections` counts the connections open through a tunnel on Windows. The dependency
+  needs `allow_ffi: true` now.
+
 ## 0.1.0
 
 First version, extracted from the Blood port of ams-term.

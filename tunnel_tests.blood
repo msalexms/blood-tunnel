@@ -41,3 +41,38 @@ test "ssh arguments keep the connection options and guard the destination" {
     assert args[n - 1u64] == "me@host"
     assert ssh_args(f, [], "-oProxyCommand=x").is_none()
 }
+
+/// A table with one row: what matters of it, zeros elsewhere.
+priv fn table_of(v6: bool, state: u8, local: u16, remote: u16) -> std.bytes.Bytes {
+    let t = std.bytes.Bytes.new()
+    t.resize(if v6 { 60u64 } else { 28u64 }, 0u8)
+    t.set(0u64, 1u8)
+    t.set(if v6 { 52u64 } else { 4u64 }, state)
+    let at: u64 = if v6 { 24u64 } else { 12u64 }
+    t.set(at, (local >> 8u16).to_u8())
+    t.set(at + 1u64, (local & 255u16).to_u8())
+    let to: u64 = if v6 { 48u64 } else { 20u64 }
+    t.set(to, (remote >> 8u16).to_u8())
+    t.set(to + 1u64, (remote & 255u16).to_u8())
+    t
+}
+
+test "only established connections to the local port count" {
+    for v6 in [false, true] {
+        assert count_rows(table_of(v6, 5u8, 8080u16, 50000u16).view_of(), v6, 8080u16) == 1u64
+        assert count_rows(table_of(v6, 5u8, 50000u16, 8080u16).view_of(), v6, 8080u16) == 0u64
+        assert count_rows(table_of(v6, 11u8, 8080u16, 50000u16).view_of(), v6, 8080u16) == 0u64
+        // Cut short.
+        assert count_rows(table_of(v6, 5u8, 8080u16, 50000u16).view_range(0u64, 20u64), v6, 8080u16) == 0u64
+    }
+}
+
+test "Windows answers" {
+    let .Some(f) = parse("1:80") else {
+        assert false
+        return
+    }
+    provide { WinTcpSys } {
+        assert (f.connections() ?? 99u64) == 0u64
+    }
+}

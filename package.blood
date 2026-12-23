@@ -1,5 +1,10 @@
-/// SSH port forwarding: read `8080:host:80` and build the OpenSSH arguments that open it.
+/// SSH port forwarding: read `8080:host:80`, build the OpenSSH arguments that open it, and count
+/// the connections going through (Windows).
 Package {
     name: "tunnel"
     src: "."
+    ffi: Ffi {
+        symbols: ["GetExtendedTcpTable"]
+        windows: Link { libs: ["iphlpapi"] }
+    }
 }
