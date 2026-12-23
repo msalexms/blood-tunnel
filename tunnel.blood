@@ -1,0 +1,116 @@
+/// Local port forwarding over SSH (`ssh -L`): reading what a person types and the arguments for
+/// OpenSSH. Pure functions: you run `ssh`, and ending it closes the tunnel.
+namespace tunnel
+
+/// Connections to `bind:local_port` here come out at `host:port` as seen from the server.
+pub struct Forward {
+    bind: str
+    local_port: u16
+    host: str
+    port: u16
+}
+
+/// Reads one of these, or returns `.None`:
+///
+/// - `8080`: port 8080 of the server itself
+/// - `8080:80`: port 80 of the server itself, at 8080 here
+/// - `8080:db.lan:5432`: another machine the server can reach
+/// - `0.0.0.0:8080:db.lan:5432`: also open to other machines on this network
+///
+/// Without an address it listens on 127.0.0.1 only. IPv6 addresses go in brackets.
+pub fn parse(text: str) -> Option<Forward> {
+    let .Some(parts) = split(text.trim()) else { return .None }
+    let n: u64 = parts.len()
+    if n > 4u64 {
+        return .None
+    }
+    let bind: str = if n == 4u64 { parts[0u64].clone() } else { "127.0.0.1" }
+    let host: str = if n >= 3u64 { parts[n - 2u64].clone() } else { "localhost" }
+    let .Some(local_port) = port_of(parts[if n == 4u64 { 1u64 } else { 0u64 }]) else { return .None }
+    let .Some(port) = port_of(parts[n - 1u64]) else { return .None }
+    if !is_host(bind) || !is_host(host) {
+        return .None
+    }
+    .Some(Forward { bind, local_port, host, port })
+}
+
+/// The value of `-L` for `f`.
+pub fn Forward.spec(f: Forward) -> str {
+    "${f.bind}:${f.local_port}:${f.host}:${f.port}"
+}
+
+/// The arguments for `ssh` that open `f` through `destination` without a shell. `options` are
+/// your connection options (`-p`, `-i`, `-J`...). `ssh` ends if the local port is taken or the
+/// server stops answering.
+pub fn ssh_args(f: Forward, options: [str], destination: str) -> Option<Vec<str>> {
+    if destination.is_empty() || destination.starts_with("-") {
+        return .None
+    }
+    let out: Vec<str> = [
+        "-N", "-T", "-o", "ExitOnForwardFailure=yes",
+        "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", "-L",
+    ]
+    out.push(f.spec())
+    for option in options {
+        out.push(option.clone())
+    }
+    out.push("--")
+    out.push(destination.clone())
+    .Some(move out)
+}
+
+/// `text` cut at each `:` outside brackets, or `.None` when the brackets don't match.
+priv fn split(text: str) -> Option<Vec<str>> {
+    let out: Vec<str> = []
+    let start: u64 = 0u64
+    let inside: bool = false
+    for i in 0u64..text.len() {
+        let c = text.byte(i)
+        if c == '[' {
+            if inside { return .None }
+            inside = true
+        } else if c == ']' {
+            if !inside { return .None }
+            inside = false
+        } else if c == ':' && !inside {
+            out.push(text[start..i].clone())
+            start = i + 1u64
+        }
+    }
+    if inside { return .None }
+    out.push(text[start..text.len()].clone())
+    .Some(move out)
+}
+
+priv fn port_of(text: str) -> Option<u16> {
+    if text.is_empty() || text.len() > 5u64 {
+        return .None
+    }
+    let port: u64 = 0u64
+    for i in 0u64..text.len() {
+        let c = text.byte(i)
+        if c < '0' || c > '9' {
+            return .None
+        }
+        port = port * 10u64 + (c - '0').to_u64()
+    }
+    if port == 0u64 || port > 65535u64 { .None } else { .Some(port.to_u16()) }
+}
+
+/// A name, an IPv4 address or a bracketed IPv6 one.
+priv fn is_host(text: str) -> bool {
+    if text.is_empty() || text.starts_with("-") {
+        return false
+    }
+    let bracketed: bool = text.starts_with("[") && text.ends_with("]") && text.len() > 2u64
+    let end: u64 = if bracketed { text.len() - 1u64 } else { text.len() }
+    for i in (if bracketed { 1u64 } else { 0u64 })..end {
+        let c = text.byte(i)
+        let plain: bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+            || c == '.' || c == '-' || c == '_'
+        if !plain && !(bracketed && (c == ':' || c == '%')) {
+            return false
+        }
+    }
+    true
+}

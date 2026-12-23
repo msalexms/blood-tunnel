@@ -1,0 +1,30 @@
+# blood-tunnel
+
+SSH port forwarding for [Blood](https://github.com/anomalyco/blood): read what a person types
+(`8080:db.lan:5432`) and get the arguments that open it with OpenSSH.
+
+```
+Dep { name: "tunnel", source: .Git { url: "https://github.com/OWNER/blood-tunnel", tag: "v0.1.0" } }
+```
+
+```
+if tunnel.parse("8080:db.lan:5432") is .Some(forward) {
+    if tunnel.ssh_args(forward, ["-p", "22"], "me@example.com") is .Some(args) {
+        // run `ssh` with `args`; ending it closes the tunnel
+    }
+}
+```
+
+| Text | Opens |
+| --- | --- |
+| `8080` | port 8080 of the server, at 8080 here |
+| `8080:80` | port 80 of the server, at 8080 here |
+| `8080:db.lan:5432` | a machine the server can reach |
+| `0.0.0.0:8080:db.lan:5432` | the same, open to your network too |
+
+- Listens on 127.0.0.1 unless you give an address.
+- Local forwarding only (`-L`); no `-R` or `-D`.
+- Hosts and destinations that `ssh` could read as options are refused.
+- Pure functions: it does not start `ssh`.
+
+`blood test` runs the tests. MIT license.

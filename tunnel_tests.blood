@@ -1,0 +1,43 @@
+namespace tunnel
+
+priv fn spec_of(text: str) -> str {
+    match parse(text) {
+        .Some(f) => f.spec(),
+        .None => "none",
+    }
+}
+
+test "the short and long forms" {
+    assert spec_of("8080") == "127.0.0.1:8080:localhost:8080"
+    assert spec_of(" 8080:80\n") == "127.0.0.1:8080:localhost:80"
+    assert spec_of("8080:db.lan:5432") == "127.0.0.1:8080:db.lan:5432"
+    assert spec_of("0.0.0.0:8080:db.lan:5432") == "0.0.0.0:8080:db.lan:5432"
+    assert spec_of("[::1]:80:[fe80::1%2]:443") == "[::1]:80:[fe80::1%2]:443"
+}
+
+test "what is not a forward is refused" {
+    for text in [
+        "", ":", "0", "65536", "99999999999", "web", "80:web", "80::80", "80:-oX:80", "80:a b:80",
+        "80:[::1:80", "80:]x[:80", "1:2:3:4:5", "80:a/b:80", "-1", "80:[]:80",
+    ] {
+        assert parse(text).is_none()
+    }
+}
+
+test "ssh arguments keep the connection options and guard the destination" {
+    let .Some(f) = parse("8080:db:5432") else {
+        assert false
+        return
+    }
+    let .Some(args) = ssh_args(f, ["-p", "2200"], "me@host") else {
+        assert false
+        return
+    }
+    assert args[0u64] == "-N"
+    let n = args.len()
+    assert args[n - 5u64] == "127.0.0.1:8080:db:5432"
+    assert args[n - 4u64] == "-p"
+    assert args[n - 2u64] == "--"
+    assert args[n - 1u64] == "me@host"
+    assert ssh_args(f, [], "-oProxyCommand=x").is_none()
+}

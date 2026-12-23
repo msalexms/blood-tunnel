@@ -1,0 +1,5 @@
+/// SSH port forwarding: read `8080:host:80` and build the OpenSSH arguments that open it.
+Package {
+    name: "tunnel"
+    src: "."
+}
