@@ -1,13 +1,24 @@
 # blood-tunnel
 
-SSH port forwarding for [Blood](https://github.com/anomalyco/blood): read what a person types
-(`8080:db.lan:5432`) and get the arguments that open it with OpenSSH.
+**SSH port forwarding for Blood.** Reads what a person types (`8080:db.lan:5432`), or any `-L`, `-R` or `-D` rule, and gives the arguments that open it with OpenSSH.
 
-```
-Dep { name: "tunnel", source: .Git { url: "https://github.com/OWNER/blood-tunnel", tag: "v0.3.0" }, allow_ffi: true }
+Requires Blood 0.0.19. Blood is pre-alpha, so expect this library to change with it.
+
+## Install
+
+In your `package.blood`:
+
+```blood
+deps: [
+    Dep { name: "tunnel", source: .Git { url: "https://github.com/msalexms/blood-tunnel", tag: "v0.3.0" }, allow_ffi: true }
+]
 ```
 
-```
+Then run `blood pkg lock`.
+
+## Use
+
+```blood
 if tunnel.parse("8080:db.lan:5432") is .Some(forward) {
     if tunnel.ssh_args(forward, ["-p", "22"], "me@example.com") is .Some(args) {
         // run `ssh` with `args`; ending it closes the tunnel
@@ -33,7 +44,7 @@ if tunnel.parse("8080:db.lan:5432") is .Some(forward) {
 `parse` is for people: short forms, and only this computer unless they say otherwise. `parse_rule`
 reads exactly what `ssh` takes, and `rules_args` opens several at once:
 
-```
+```blood
 if tunnel.parse_rule(tunnel.Kind.Dynamic, "1080") is .Some(proxy) {
     let args = tunnel.rules_args([proxy], [], "me@example.com")
 }
@@ -43,4 +54,12 @@ It covers `-L`, `-R` and `-D` as ssh(1) describes them: with or without address,
 and SOCKS proxies for `-R`. The results were compared with those of `ssh -G`. The forwarding itself
 (RFC 4254, section 7) is done by `ssh`. Not covered: `-W` and `-w`.
 
-`blood test` runs the tests. MIT license.
+## Develop
+
+```sh
+blood test
+```
+
+## License
+
+MIT, see [LICENSE](LICENSE).
