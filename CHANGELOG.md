@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- `parse_rule` and `rules_args`: every form of `-L`, `-R` and `-D` in ssh(1), Unix sockets included.
+
 ## 0.2.1
 
 - `*:8080:host:80` listens on every address, as in ssh(1).

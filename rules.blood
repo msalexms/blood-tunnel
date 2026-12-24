@@ -1,0 +1,197 @@
+/// Every forwarding of ssh(1): local (`-L`), remote (`-R`) and dynamic (`-D`), over TCP and Unix
+/// sockets.
+namespace tunnel
+
+pub enum Kind {
+    /// Listens here and connects from the server.
+    Local,
+    /// Listens on the server and connects from here.
+    Remote,
+    /// Listens here as a SOCKS proxy whose connections come out of the server.
+    Dynamic,
+}
+
+pub enum End {
+    /// As the listening end, an empty `host` is the default one: this computer only, unless
+    /// `GatewayPorts` says otherwise. `*` is every address.
+    Tcp { host: str, port: u16 },
+    /// A Unix socket.
+    Socket { path: str },
+}
+
+/// One forwarding. `to` is missing in a dynamic one, and in a remote one that works as a SOCKS
+/// proxy for the server.
+pub struct Rule {
+    kind: Kind
+    listen: End
+    to: Option<End>
+}
+
+/// Reads the value of `-L`, `-R` or `-D` as ssh(1) writes it, or returns `.None`:
+///
+/// - `Local` and `Remote`: `[bind_address:]port:host:hostport`, `[bind_address:]port:socket`,
+///   `socket:host:hostport` and `socket:socket`
+/// - `Dynamic`, and `Remote` too: `[bind_address:]port`
+///
+/// An empty address and `*` are both every address. A socket is a path with a `/`; a `:` in it is
+/// written `\:`. IPv6 addresses go in brackets. Port 0 is only for `Remote`: the server chooses.
+pub fn parse_rule(kind: Kind, text: str) -> Option<Rule> {
+    let .Some(parts) = fields(text.trim()) else { return .None }
+    let n: u64 = parts.len()
+    // Where the listening end finishes.
+    let at: u64 = 1
+    let listen: End = if is_path(parts[0]) {
+        End.Socket { path: plain(parts[0]) }
+    } else if port_or_zero(parts[0]) is .Some(port) {
+        End.Tcp { host: "", port: port }
+    } else {
+        if n < 2 {
+            return .None
+        }
+        at = 2
+        let bind: str = if parts[0].is_empty() { "*" } else { parts[0].clone() }
+        let .Some(port) = port_or_zero(parts[1]) else { return .None }
+        if bind != "*" && !is_host(bind) {
+            return .None
+        }
+        End.Tcp { host: bind, port: port }
+    }
+    let remote: bool = kind is .Remote
+    let dynamic: bool = kind is .Dynamic
+    match listen {
+        .Tcp { port, .. } => if port == 0 && !remote { return .None },
+        .Socket { .. } => if dynamic { return .None },
+    }
+    let listens_on_socket: bool = listen is .Socket { .. }
+    let to: Option<End> = if at == n {
+        if !dynamic && (!remote || listens_on_socket) {
+            return .None
+        }
+        .None
+    } else if dynamic {
+        return .None
+    } else if at + 1 == n {
+        if !is_path(parts[at]) {
+            return .None
+        }
+        .Some(End.Socket { path: plain(parts[at]) })
+    } else if at + 2 == n {
+        let .Some(port) = port_of(parts[at + 1]) else { return .None }
+        if !is_host(parts[at]) {
+            return .None
+        }
+        .Some(End.Tcp { host: parts[at].clone(), port: port })
+    } else {
+        return .None
+    }
+    .Some(Rule { kind: kind.clone(), listen: listen, to: to })
+}
+
+/// The option of `ssh` for `r`.
+pub fn Rule.flag(r: Rule) -> str {
+    match r.kind {
+        .Local => "-L",
+        .Remote => "-R",
+        .Dynamic => "-D",
+    }
+}
+
+/// The value of that option.
+pub fn Rule.spec(r: Rule) -> str {
+    let from: str = written(r.listen)
+    match r.to {
+        .Some(to) => "$from:${written(to)}",
+        .None => from,
+    }
+}
+
+/// The arguments for `ssh` that open all of `rules` through `destination` without a shell.
+/// `options` are your connection options (`-p`, `-i`, `-J`...). `ssh` ends if one can't be opened
+/// or the server stops answering.
+pub fn rules_args(rules: [Rule], options: [str], destination: str) -> Option<Vec<str>> {
+    if rules.len == 0 || destination.is_empty() || destination.starts_with("-") {
+        return .None
+    }
+    let out: Vec<str> = [
+        "-N", "-T", "-o", "ExitOnForwardFailure=yes",
+        "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
+    ]
+    for rule in rules {
+        out.push(rule.flag())
+        out.push(rule.spec())
+    }
+    for option in options {
+        out.push(option.clone())
+    }
+    out.push("--")
+    out.push(destination.clone())
+    .Some(move out)
+}
+
+priv fn written(end: End) -> str {
+    match end {
+        .Tcp { host, port } => if host.is_empty() { "$port" } else { "$host:$port" },
+        .Socket { path } => path.replace("\\", "\\\\").replace(":", "\\:"),
+    }
+}
+
+/// `text` cut at each `:` outside brackets that has no `\` before, or `.None` when the brackets
+/// don't match. The backslashes stay.
+priv fn fields(text: str) -> Option<Vec<str>> {
+    let out: Vec<str> = []
+    let start: u64 = 0
+    let inside: bool = false
+    let i: u64 = 0
+    while i < text.len() {
+        let c = text.byte(i)
+        if c == '\\' {
+            i += 2
+            continue
+        }
+        if c == '[' && i == start {
+            inside = true
+        } else if c == ']' {
+            inside = false
+        } else if c == ':' && !inside {
+            out.push(text[start..i].clone())
+            start = i + 1
+        }
+        i += 1
+    }
+    if inside || i > text.len() {
+        return .None
+    }
+    out.push(text[start..text.len()].clone())
+    .Some(move out)
+}
+
+/// A path, which is what has a `/`, that `ssh` can take: no control characters.
+priv fn is_path(text: str) -> bool {
+    if !text.contains("/") || text.starts_with("-") {
+        return false
+    }
+    for i in 0..text.len() {
+        if text.byte(i) < 32 {
+            return false
+        }
+    }
+    true
+}
+
+/// `text` without the backslashes that protect the next character.
+priv fn plain(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < text.len() {
+        if text.byte(i) == '\\' && i + 1 < text.len() {
+            i += 1
+        }
+        out.push_byte(text.byte(i))
+        i += 1
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn port_or_zero(text: str) -> Option<u16> {
+    if text == "0" { .Some(0u16) } else { port_of(text) }
+}

@@ -85,7 +85,7 @@ priv fn split(text: str) -> Option<Vec<str>> {
     .Some(move out)
 }
 
-priv fn port_of(text: str) -> Option<u16> {
+fn port_of(text: str) -> Option<u16> {
     if text.is_empty() || text.len() > 5u64 {
         return .None
     }
@@ -101,7 +101,7 @@ priv fn port_of(text: str) -> Option<u16> {
 }
 
 /// A name, an IPv4 address or a bracketed IPv6 one.
-priv fn is_host(text: str) -> bool {
+fn is_host(text: str) -> bool {
     if text.is_empty() || text.starts_with("-") {
         return false
     }

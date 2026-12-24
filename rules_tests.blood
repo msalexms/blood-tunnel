@@ -1,0 +1,65 @@
+namespace tunnel
+
+priv fn read(kind: Kind, text: str) -> str {
+    match parse_rule(kind, text) {
+        .Some(rule) => "${rule.flag()} ${rule.spec()}",
+        .None => "none",
+    }
+}
+
+test "the forms of -L" {
+    for case in [
+        ("8080:db:80", "-L 8080:db:80"),
+        ("127.0.0.1:8080:db:80", "-L 127.0.0.1:8080:db:80"),
+        (":8080:db:80", "-L *:8080:db:80"),
+        ("*:8080:[::1]:80", "-L *:8080:[::1]:80"),
+        ("[::1]:8080:/run/x.sock", "-L [::1]:8080:/run/x.sock"),
+        ("8080:/run/x.sock", "-L 8080:/run/x.sock"),
+        ("/tmp/a:db:80", "-L /tmp/a:db:80"),
+        ("/tmp/a:/run/b", "-L /tmp/a:/run/b"),
+        ("/tmp/a\\:1:/run/b", "-L /tmp/a\\:1:/run/b"),
+    ] {
+        assert read(Kind.Local, case.0) == case.1
+    }
+    let .Some(rule) = parse_rule(Kind.Local, "/tmp/a\\:1:/run/b") else { assert false; return }
+    let .Socket { path } = rule.listen else { assert false; return }
+    assert path == "/tmp/a:1"
+}
+
+test "the forms of -R, which can let the server choose or be a proxy" {
+    assert read(Kind.Remote, "0:localhost:22") == "-R 0:localhost:22"
+    assert read(Kind.Remote, ":9000:localhost:22") == "-R *:9000:localhost:22"
+    assert read(Kind.Remote, "1080") == "-R 1080"
+    assert read(Kind.Remote, "/run/a:/tmp/b") == "-R /run/a:/tmp/b"
+    assert read(Kind.Remote, "/run/a") == "none"
+}
+
+test "the forms of -D" {
+    assert read(Kind.Dynamic, "1080") == "-D 1080"
+    assert read(Kind.Dynamic, "localhost:1080") == "-D localhost:1080"
+    assert read(Kind.Dynamic, ":1080") == "-D *:1080"
+    assert read(Kind.Dynamic, "[::1]:1080") == "-D [::1]:1080"
+    for bad in ["0", "1080:db:80", "/tmp/s", "", ":", "web"] {
+        assert read(Kind.Dynamic, bad) == "none"
+    }
+}
+
+test "what isn't a forward is refused" {
+    for bad in [
+        "", "8080", "8080:80", "0:db:80", "8080:db:0", "8080:db:65536", "8080:-oX:80", "-x/y:db:80",
+        "a b:80:db:80", "[::1:80:db:80", "1:2:3:4:5", "8080:db:80\\", "/a\nb:db:80", "8080:db:/x",
+    ] {
+        assert read(Kind.Local, bad) == "none"
+    }
+}
+
+test "several rules in one connection" {
+    let .Some(a) = parse_rule(Kind.Local, "1:h:2") else { assert false; return }
+    let .Some(b) = parse_rule(Kind.Dynamic, "3") else { assert false; return }
+    let .Some(args) = rules_args([a.clone(), b.clone()], ["-p", "22"], "me@h") else { assert false; return }
+    let n = args.len()
+    assert args[n - 8] == "-L" && args[n - 7] == "1:h:2" && args[n - 6] == "-D" && args[n - 5] == "3"
+    assert args[n - 2] == "--" && args[n - 1] == "me@h"
+    assert rules_args([a.clone()], [], "-oX=y").is_none()
+    assert rules_args([], [], "h").is_none()
+}
