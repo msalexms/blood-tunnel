@@ -1,0 +1,113 @@
+/// How many connections go through a tunnel right now, asked to the system: `ssh` doesn't tell.
+namespace tunnel
+
+pub extern service WinTcpSys {
+    @target(os = "windows")
+    priv fn get_extended_tcp_table(@ptr mut table: [u8], mut size: u32, sorted: i32, family: u32, class: u32, reserved: u32) -> u32 = "GetExtendedTcpTable";
+}
+
+priv const AF_INET: u32 = 2
+priv const AF_INET6: u32 = 23
+/// Every connection, without the ports that are only listening.
+priv const OWNER_PID_CONNECTIONS: u32 = 4
+priv const ESTABLISHED: u32 = 5
+priv const BUFFER_TOO_SMALL: u32 = 122
+
+/// The connections open to `f`'s local port, or `.None` when the system doesn't say. Cheap enough
+/// to ask every second or two. It works on Windows and Linux.
+pub fn Forward.connections(f: Forward) -> Option<u64> needs { WinTcpSys, std.sys.Fs } {
+    let v6: bool = f.bind.starts_with("[")
+    match std.os.target() {
+        .Windows => ask_windows(v6, f.local_port),
+        .Linux => ask_linux(v6, f.local_port),
+        _ => .None,
+    }
+}
+
+/// The kernel's table of TCP sockets, one in each line (proc_net_tcp.txt in its documentation).
+priv fn ask_linux(v6: bool, port: u16) -> Option<u64> needs { std.sys.Fs } {
+    try { .Some(count_lines(std.sys.Fs.read_text(if v6 { "/proc/net/tcp6" } else { "/proc/net/tcp" })?, port)) } catch { _ => .None }
+}
+
+/// Counts the lines of `/proc/net/tcp` or `tcp6` with an established connection whose local port
+/// is `port`: `46: 010310AC:9C4C 030310AC:1770 01 ...`, everything in hexadecimal.
+priv fn count_lines(text: str, port: u16) -> u64 {
+    let found: u64 = 0
+    for line in text.split("\n") {
+        let place: u64 = 0
+        let ours: bool = false
+        for word in line.split(" ") {
+            if word.is_empty() { continue }
+            if place == 1 {
+                ours = hex_port(word) == port.to_u64()
+            } else if place == 3 {
+                if ours && word == "01" { found += 1 }
+                break
+            }
+            place += 1
+        }
+    }
+    found
+}
+
+/// The port of `010310AC:9C4C`; 0, which no connection has, when it isn't written so.
+priv fn hex_port(word: str) -> u64 {
+    let n = word.len()
+    if n < 5 || word.byte(n - 5) != ':' { return 0 }
+    let out: u64 = 0
+    for i in n - 4..n {
+        let b = word.byte(i)
+        let digit: u8 = if b >= '0' && b <= '9' { b - '0' } else if b >= 'A' && b <= 'F' { b - 'A' + 10 } else { return 0 }
+        out = out * 16 + digit.to_u64()
+    }
+    out
+}
+
+priv fn ask_windows(v6: bool, port: u16) -> Option<u64> needs { WinTcpSys } {
+    if std.os.target() != .Windows { return .None }
+    let size: u32 = 65536
+    // The table can grow between two calls.
+    for _ in 0u64..4u64 {
+        let table = std.bytes.Bytes.new()
+        table.resize(size.to_u64(), 0)
+        let family: u32 = if v6 { AF_INET6 } else { AF_INET }
+        let code = WinTcpSys.get_extended_tcp_table(mut table.slice_mut(0, table.len()), mut size, 0, family, OWNER_PID_CONNECTIONS, 0)
+        if code == 0 {
+            return .Some(count_rows(table.view_of(), v6, port))
+        }
+        if code != BUFFER_TOO_SMALL {
+            return .None
+        }
+        size += 4096
+    }
+    .None
+}
+
+/// Counts in a `MIB_TCPTABLE_OWNER_PID` or `MIB_TCP6TABLE_OWNER_PID` the established rows whose
+/// local port is `port`. The other end of each connection, also on this computer, has it as its
+/// remote port and is not counted.
+priv fn count_rows(table: [u8], v6: bool, port: u16) -> u64 {
+    // Row size, and where its state and local port are.
+    let (row, state, local): (u64, u64, u64) = if v6 { (56, 48, 20) } else { (24, 0, 8) }
+    if table.len() < 4 {
+        return 0
+    }
+    let found: u64 = 0
+    let at: u64 = 4
+    for _ in 0..u32_at(table, 0).to_u64() {
+        if at + row > table.len() {
+            break
+        }
+        // Ports are in network order.
+        let here: u64 = table[at + local].to_u64() * 256 + table[at + local + 1].to_u64()
+        if here == port.to_u64() && u32_at(table, at + state) == ESTABLISHED {
+            found += 1
+        }
+        at += row
+    }
+    found
+}
+
+priv fn u32_at(b: [u8], at: u64) -> u32 {
+    b[at].to_u32() | (b[at + 1].to_u32() << 8) | (b[at + 2].to_u32() << 16) | (b[at + 3].to_u32() << 24)
+}

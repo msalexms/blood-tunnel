@@ -10,7 +10,7 @@ In your `package.blood`:
 
 ```blood
 deps: [
-    Dep { name: "tunnel", source: .Git { url: "https://github.com/msalexms/blood-tunnel", tag: "v0.3.0" }, allow_ffi: true }
+    Dep { name: "tunnel", source: .Git { url: "https://github.com/msalexms/blood-tunnel", tag: "v0.4.0" }, allow_ffi: true }
 ]
 ```
 
@@ -35,9 +35,11 @@ if tunnel.parse("8080:db.lan:5432") is .Some(forward) {
 
 - Listens on 127.0.0.1 unless you give an address.
 - Hosts and destinations that `ssh` could read as options are refused.
-- `Forward.connections` says how many connections go through right now (Windows; `ssh` doesn't
-  tell). It needs `tunnel.WinTcpSys`; the rest are pure functions.
-- It does not start `ssh`.
+- `Forward.connections` says how many connections go through right now, on Windows and
+  Linux, as `ssh` doesn't tell. It needs `tunnel.WinTcpSys` and `std.sys.Fs`; the rest are pure
+  functions.
+- It does not start `ssh`. To open the tunnel with no other program, give the ports it reads to
+  `open_direct` or `listen` of [blood-ssh](https://github.com/msalexms/blood-ssh).
 
 ## All of ssh(1)
 

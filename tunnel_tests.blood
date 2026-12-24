@@ -67,13 +67,30 @@ test "only established connections to the local port count" {
     }
 }
 
-test "Windows answers" {
-    let .Some(f) = parse("1:80") else {
-        assert false
-        return
-    }
-    provide { WinTcpSys } {
+test "the lines of the Linux kernel" {
+    let text = "  sl  local_address rem_address   st tx_queue rx_queue\n   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000\n   1: 0100007F:1F90 0100007F:C350 01 00000000:00000000\n   2: 0100007F:C350 0100007F:1F90 01 00000000:00000000\n   3: 0100007F:1F90 0100007F:C351 06 00000000:00000000\n"
+    assert count_lines(text, 8080u16) == 1u64
+    assert count_lines(text, 50000u16) == 1u64
+    assert count_lines(text, 0u16) == 0u64
+    assert count_lines("0: 00000000000000000000000001000000:1F90 00000000000000000000000001000000:C350 01 0", 8080u16) == 1u64
+    assert count_lines("0: x 1F90 01\n1:\n2: 0100007F:1f9", 8080u16) == 0u64
+}
+
+test "a connection open now is counted" {
+    provide { std.sys.Host, WinTcpSys } {
+        let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions { backlog: 2 })?
+        defer { let _ = try { std.sys.Net.close(move listener)?; true } catch { _ => false } }
+        let port = std.sys.Net.local_port(listener)?
+        let .Some(f) = parse("$port:80") else {
+            assert false
+            return
+        }
         assert (f.connections() ?? 99u64) == 0u64
+        let here = std.sys.Net.connect(std.sys.SocketAddr.localhost(port), .None)?
+        defer { let _ = try { std.sys.Net.close(move here)?; true } catch { _ => false } }
+        let there = std.sys.Net.accept(listener)?
+        defer { let _ = try { std.sys.Net.close(move there)?; true } catch { _ => false } }
+        assert (f.connections() ?? 99u64) == 1u64
     }
 }
 

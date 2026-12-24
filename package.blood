@@ -1,8 +1,8 @@
 /// SSH port forwarding: read `8080:host:80`, build the OpenSSH arguments that open it, and count
-/// the connections going through (Windows).
+/// the connections going through.
 Package {
     name: "tunnel"
-    version: "0.3.0"
+    version: "0.4.0"
     src: "."
     ffi: Ffi {
         symbols: ["GetExtendedTcpTable"]

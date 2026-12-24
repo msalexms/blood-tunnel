@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- Linux: `Forward.connections` works there too. It now needs `std.sys.Fs` besides `tunnel.WinTcpSys`.
+- The tests run on Linux with every change.
+
 ## 0.3.0
 
 - `parse_rule` and `rules_args`: every form of `-L`, `-R` and `-D` in ssh(1), Unix sockets included.
