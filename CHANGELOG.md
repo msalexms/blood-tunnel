@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+For Blood 0.0.23. It does the same as 0.4.0, which is the one for Blood 0.0.19.
+
 ## 0.4.0
 
 - Linux: `Forward.connections` works there too. It now needs `std.sys.Fs` besides `tunnel.WinTcpSys`.

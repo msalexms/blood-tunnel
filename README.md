@@ -2,7 +2,7 @@
 
 # blood-tunnel
 
-[![CI](https://github.com/msalexms/blood-tunnel/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/msalexms/blood-tunnel/actions/workflows/test.yml) [![Release](https://img.shields.io/github/v/release/msalexms/blood-tunnel?color=d3202f)](https://github.com/msalexms/blood-tunnel/releases) ![Blood 0.0.19](https://img.shields.io/badge/Blood-0.0.19-d3202f) ![Platforms: Linux, Windows](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-grey) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-grey)](LICENSE)
+[![CI](https://github.com/msalexms/blood-tunnel/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/msalexms/blood-tunnel/actions/workflows/test.yml) [![Release](https://img.shields.io/github/v/release/msalexms/blood-tunnel?color=d3202f)](https://github.com/msalexms/blood-tunnel/releases) ![Blood 0.0.23](https://img.shields.io/badge/Blood-0.0.23-d3202f) ![Platforms: Linux, Windows](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-grey) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-grey)](LICENSE)
 
 **SSH port forwarding rules for Blood.**
 
@@ -10,7 +10,7 @@ It reads what a person types (`8080:db.lan:5432`), or any `-L`, `-R` or `-D` rul
 arguments that open it with OpenSSH. Hosts and destinations that `ssh` could read as options are
 refused, and it can count the connections going through a local forward, which `ssh` doesn't tell.
 
-Requires Blood 0.0.19. Blood is pre-alpha, so expect this library to change with it.
+Requires Blood 0.0.23. With Blood 0.0.19, use [`v0.4.0`](https://github.com/msalexms/blood-tunnel/tree/v0.4.0). Blood is pre-alpha, so expect this library to change with it.
 
 ## Features
 
@@ -26,7 +26,7 @@ In your `package.blood`:
 
 ```blood
 deps: [
-    Dep { name: "tunnel", source: .Git { url: "https://github.com/msalexms/blood-tunnel", tag: "v0.4.0" }, allow_ffi: true }
+    Dep { name: "tunnel", source: .Git { url: "https://github.com/msalexms/blood-tunnel", tag: "v0.4.1" }, allow_ffi: true }
 ]
 ```
 
