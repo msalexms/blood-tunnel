@@ -2,7 +2,7 @@
 /// the connections going through.
 Package {
     name: "tunnel"
-    version: "0.4.1"
+    version: "0.4.2"
     src: "."
     ffi: Ffi {
         symbols: ["GetExtendedTcpTable"]
