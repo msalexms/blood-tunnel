@@ -26,11 +26,11 @@ In your `package.blood`:
 
 ```blood
 deps: [
-    Dep { name: "tunnel", source: .Git { url: "https://github.com/msalexms/blood-tunnel", tag: "v0.4.2" }, allow_ffi: true }
+    Dep { name: "tunnel", source: .Git { url: "https://github.com/msalexms/blood-tunnel", tag: "v0.4.2" }, caps: [.Fs], allow_ffi: true }
 ]
 ```
 
-Then run `blood pkg lock`.
+Then run `blood pkg lock`. `.Fs` is only for `Forward.connections` on Linux. Without it a program that doesn't call it still builds, but `blood check` refuses the library.
 
 ## Quick start
 
